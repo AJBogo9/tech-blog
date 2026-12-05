@@ -3,18 +3,19 @@ set -e
 taliesin build site
 
 # Taliesin has no site-wide script injection point (its raw-injection config
-# keys were retired), so the reading ask goes into the built artifact here,
+# keys were retired), so the consent script goes into the built artifact here,
 # after the build and before the push. Local previews stay clean. The script
 # verifies its own work and exits non-zero on a partial injection, which
 # `set -e` turns into a stopped publish.
 #
-# The ask on post pages: one line whose button loads the reading script (r.js)
-# for that page view, so r.js never runs unless a reader presses it. r.js posts
-# to the collector's /r.
+# The consent script goes on every page: a bar asks once whether reading may
+# be measured and keeps the answer in one cookie. On post pages a yes starts
+# the reading script (r.js), so r.js never runs before a yes. r.js posts to
+# the collector's /r.
 ./_beacon/inject-beacon.sh site/_site \
   --site andreasbogossian.com \
   --endpoint https://t.andreasbogossian.com/r \
-  --ask _beacon/a.js \
+  --consent _beacon/a.js \
   --reader _beacon/r.js
 
 # Pages advanced mode: _worker.js counts each page request at the edge, and

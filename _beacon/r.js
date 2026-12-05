@@ -1,4 +1,4 @@
-/*! readlog reader: how one post is read, loaded by the ask (a.js) after a press.
+/*! readlog reader: how one post is read, started by a.js after a yes.
  *  es5; nothing stored on the device; cumulative records, one row per read id;
  *  every path wrapped so the page never breaks.
  */
@@ -49,6 +49,16 @@
 
     function clip(s, n) { return String(s || "").replace(/\s+/g, " ").trim().slice(0, n); }
 
+    // katex writes math twice, as mathml with its tex source and as html; a
+    // label keeps the html, which is what the reader sees
+    function visibleText(el) {
+      if (!el.querySelector(".katex-mathml")) return el.textContent;
+      var copy = el.cloneNode(true);
+      var hidden = copy.querySelectorAll(".katex-mathml");
+      for (var j = 0; j < hidden.length; j++) hidden[j].parentNode.removeChild(hidden[j]);
+      return copy.textContent;
+    }
+
     // body blocks: outermost [data-block-id] in main, minus taliesin's own
     // (back link, title block, references)
     var blocks = [];
@@ -66,7 +76,7 @@
       // a heading starts its own section
       if (tag === "h2" || tag === "h3" || tag === "h4") {
         sectionId = id;
-        sectionLabel = clip(el.textContent, 80);
+        sectionLabel = clip(visibleText(el), 80);
       }
       var rec = { el: el, id: id, ord: blocks.length, kind: tag, section: sectionId,
         label: sectionLabel, on: false, vis: 0, enters: 0, first: null };
@@ -87,7 +97,7 @@
     var lastKey = "";
     var stopped = false;
 
-    // attention: visible, focused, and input in the last 5 s (the press counts)
+    // attention: visible, focused, and input in the last 5 s (the start counts)
     var lastInput = t0;
     var lastSample = t0;
     var attended = false;

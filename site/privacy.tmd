@@ -3,7 +3,7 @@ title: Privacy
 ---
 
 This site counts page requests. It measures how you read a post only if you
-press the line that asks.
+agree to it.
 
 ## What is recorded
 
@@ -41,15 +41,17 @@ after three days, and once it is gone the stored hashes cannot be traced back
 to anyone, including by me. I cannot tell whether you visited on an earlier
 day, on this device or any other.
 
-## Reading, only if you ask
+## Reading, only if you agree
 
-Each post has one line under its title: "Help me improve this post: share how
-you read it." A small script draws that line. Until you press it, the script
-sends nothing.
+The first page you open here shows a bar at the bottom of the screen: "Can I
+see how you read the posts here? It shows me which parts work. Nothing
+identifies you." A small script draws that bar. Until you answer Yes, the
+script sends nothing.
 
-Pressing it starts a reading script for that page only. It runs while the
-page is open, until you press Stop. The next post asks again. While it runs, it
-records:
+If you answer Yes, a reading script runs on each post you open, while the page
+is open. A line under the post's title says it is running, and its Stop button
+turns it off for this browser. Other pages, such as the home page and this
+one, are never measured. While it runs, it records:
 
 - how long you read actively, meaning the tab is visible and in focus and you
   scrolled, tapped, typed or moved the pointer in the last five seconds
@@ -70,30 +72,35 @@ pointer is. It sends what it has every 15 seconds and when you hide or leave
 the page. Each report reaches my collector with your user-agent string and
 your IP address, which are handled as described above.
 
-## Why there is no consent banner
+## Your choice
 
-The count happens at Cloudflare, on the request your browser sends for any
-page, and runs nothing on your device. The reading script does run in your
-browser, so it waits until you press the line on a post, and it covers that
-post only. The site asks there instead of with a banner on every page.
+Your answer is kept in one cookie, `rl_consent`, which holds only `yes` or
+`no` and lasts 180 days. After that the bar asks again. The page count above
+does not depend on your answer: it runs nothing on your device, so it needs no
+consent. You can change your answer here at any time:
+
+<p id="rl-choice">With scripts turned off in your browser, the bar never appears and nothing is measured.</p>
 
 ## Legal basis
 
 The count rests on my legitimate interest in knowing how the site is used
 (GDPR Art. 6(1)(f)). You can object to it by writing to the address below.
-The reading measurement rests on your consent, which you give by pressing the
-line on a post (Art. 6(1)(a)).
+The reading measurement rests on your consent, which you give by answering
+Yes (Art. 6(1)(a)). You can withdraw it at any time with Stop on a post or
+with the control above.
 
 ## What is stored on your device
 
-Nothing, unless you ask for the one cookie that turns counting off (below).
-No local storage. No session storage.
+One cookie, `rl_consent`, once you answer the bar: it holds your answer and
+nothing else. A second cookie, `rl_ignore`, only if you ask for it to turn
+counting off (below). No local storage. No session storage.
 
 ## If you have Global Privacy Control turned on
 
 Your page requests are not counted: the counter at Cloudflare sees the
 signal and sends nothing.
-Posts do not show the line that asks, and the reading script does not start.
+The bar does not appear, your answer counts as No, and the reading script does
+not start.
 
 ## Turning counting off for one browser
 
