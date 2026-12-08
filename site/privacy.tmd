@@ -2,86 +2,30 @@
 title: Privacy
 ---
 
-This site counts page requests. It runs nothing on your device to do so.
+This site does not count its readers. It runs nothing on your device to measure
+anything.
 
-## What is recorded
+## Who serves the site
 
-Cloudflare hosts this site. When your browser asks for a page, a small
-program at Cloudflare counts the request and sends a record of it to my
-collector. Nothing runs on your device for this. The record holds what your
-browser sends with any page request, and what Cloudflare looks up from your
-connection:
-
-- the page you opened, and the campaign parameters in the link
-  (`utm_source` and the like) if it had any
-- the page you came from, if your browser says
-- your browser's user-agent string, and the browser version, operating system
-  and phone flag that some browsers send with every request
-- the headers that say what kind of request it was, such as whether you
-  followed a link from another site
-- the country, the network's number and the Cloudflare data centre your
-  connection comes through, as Cloudflare reports them. I keep the number
-  only, never the network's name, so the data cannot say which company or
-  school you read from
-
-The headers and the network number help me tell people from bots. Images, scripts
-and other files are not counted. A page your browser fetches ahead of a
-click, for example while the pointer rests on its link, is recorded and
-marked as fetched ahead. It counts as a view even if you never open it. If
-you open it within five minutes, it counts once.
-
-## How visitors are counted without identifying anyone
-
-Counting unique readers normally requires tagging the device. Instead, the
-server combines your IP address, your browser's user agent and a secret that
-changes every day, and keeps only the resulting hash. Your IP address is
-discarded immediately and never written down. The daily secret is deleted
-after three days, and once it is gone the stored hashes cannot be traced back
-to anyone, including by me. I cannot tell whether you visited on an earlier
-day, on this device or any other.
-
-## Legal basis
-
-The count rests on my legitimate interest in knowing how the site is used
-(GDPR Art. 6(1)(f)). You can object to it by writing to the address below.
+Cloudflare hosts this site and sends its pages to your browser. To do that,
+Cloudflare receives your IP address and the usual details your browser sends
+with a request. Cloudflare may keep its own logs of this under its own
+privacy policy. I do not receive these logs and I do not collect anything of
+my own.
 
 ## What is stored on your device
 
-Nothing, unless you ask for the one cookie that turns counting off (below).
-No local storage. No session storage.
+Nothing. The site sets no cookies and uses no local storage or session
+storage.
 
-For a few hours on 5 December 2026 the site asked visitors whether it could
-measure how they read. If you answered, your browser keeps the answer in a
-cookie, `rl_consent`, for up to 180 days. Nothing reads it any more, and you
-can delete it.
+## Embedded pages
 
-## If you have Global Privacy Control turned on
-
-Your page requests are not counted: the counter at Cloudflare sees the
-signal and sends nothing.
-
-## Turning counting off for one browser
-
-Open
-[andreasbogossian.com/_readlog/ignore](https://andreasbogossian.com/_readlog/ignore)
-in a browser to stop counting it. That sets one cookie, `rl_ignore`, which
-says only "do not count" and lasts about 400 days. Open
-[andreasbogossian.com/_readlog/count](https://andreasbogossian.com/_readlog/count)
-to remove it.
-
-## Who sees this
-
-Cloudflare processes your page requests and carries the records to my
-collector, on my behalf. Apart from that, nobody sees the data but me. It sits
-on a machine in my home, not with an analytics company. It is not sold, shared or fed to anything.
-
-## How long it is kept
-
-Records of visits are deleted after 25 months.
+The project pages on Chinese stroke order and road cycling in Finland show an
+embedded page from GitHub Pages. Opening one of them makes your browser
+contact GitHub.
 
 ## Questions and complaints
 
 Write to [contact@andreasbogossian.com](mailto:contact@andreasbogossian.com)
-with any question, or to object to any of this. You also have the right to
-complain to the Finnish Data Protection Ombudsman at
-[tietosuoja.fi/en](https://tietosuoja.fi/en).
+with any question. You also have the right to complain to the Finnish Data
+Protection Ombudsman at [tietosuoja.fi/en](https://tietosuoja.fi/en).

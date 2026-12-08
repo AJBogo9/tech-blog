@@ -216,12 +216,12 @@ script duplicated parsing the build already does. Do not re-add it.
   nodes Taliesin never emits, and its one live rule (`@view-transition`) was promoted
   into the bundled `base.css`. `.sr-only` is aliased in `base.css` for the same reason —
   without it the footer social labels un-hide.
-- Do not re-add the nav-prefetch stack (CDN preconnects, a `speculationrules` prerender
-  hint, the `instant.page` module). All three were dropped as redundant with Taliesin's
-  native hover-preview; offline-first means zero external connections.
-- `_includes/three-scene.tmd` imports three.js from `esm.sh`, so `pca-geometry` is the
-  one page that is not self-contained and warns on every build. It needs the network at
-  view time.
+- Link speed comes from Taliesin. Site builds ship a `prerender` speculation rule at
+  `moderate` eagerness, so Chrome prerenders a link on hover, and `{js}` cells start only
+  when the page is activated. Browsers without speculation rules get Taliesin's own
+  hover prefetch. Do not add `instant.page` or CDN preconnects.
+- `_includes/three-scene.tmd` loads three.js from `site/vendor/three@0.163.0/`, so
+  `pca-geometry` makes no third-party request.
 - matplotlib figures use `plt.rcParams.update(...)` inline (not a `plt.style.use` style file);
   a stray/invalid custom style in the venv's matplotlib `stylelib/` can surface as a cell
   `stderr` box in the rendered post, since Taliesin shows cell stderr.
