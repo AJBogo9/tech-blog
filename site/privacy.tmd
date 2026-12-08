@@ -2,7 +2,7 @@
 title: Privacy
 ---
 
-This site does not count its readers. It runs nothing on your device to measure
+This site no longer counts its readers. It runs nothing on your device to measure
 anything.
 
 ## Who serves the site
@@ -10,13 +10,25 @@ anything.
 Cloudflare hosts this site and sends its pages to your browser. To do that,
 Cloudflare receives your IP address and the usual details your browser sends
 with a request. Cloudflare may keep its own logs of this under its own
-privacy policy. I do not receive these logs and I do not collect anything of
-my own.
+privacy policy. I do not receive these logs. Since 8 December 2026 I do not
+collect anything of my own.
 
 ## What is stored on your device
 
 Nothing. The site sets no cookies and uses no local storage or session
 storage.
+
+A browser may still hold the cookie `rl_consent` or `rl_ignore` from the old
+counter. The site no longer reads either, and you can delete them in your
+browser's settings.
+
+## Counting before 8 December 2026
+
+Until 8 December 2026 the site counted page requests at the edge. A record held
+the page you opened, the page you came from, your browser's user-agent string
+and the country and network number that Cloudflare reported. Your IP address
+was not written down. These records stay on my own server and are deleted 25
+months after they were collected. To object to them, write to the address below.
 
 ## Embedded pages
 

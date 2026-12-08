@@ -13,7 +13,8 @@ set -e
 keep_recent_assets() {
   local site=$1 ref=$2 days=$3
   local cutoff log commit ct best="" best_ct=-1 selected="" msg names name
-  cutoff=$(( $(date +%s) - days * 86400 ))
+  # +300: a page can be served max-age=300 after the deploy that replaced it
+  cutoff=$(( $(date +%s) - days * 86400 - 300 ))
   log=$(git log --date-order --format='%H %ct' "$ref") || return 1
   while read -r commit ct; do
     if (( ct >= cutoff )); then
@@ -43,6 +44,8 @@ keep_recent_assets() {
 
 # _headers and _redirects. Pages joins duplicate header values, so the asset rules
 # detach the page value with "! Cache-Control" before setting their own.
+# Files under /vendor/ are immutable for a year: an edit to a vendored file must go in
+# a new folder name (the folder is the version), never under the old one.
 write_headers() {
   printf '%s\n' \
     '/*' \
@@ -65,6 +68,13 @@ write_redirects() {
     '/cv / 301' \
     '/cv.html / 301' \
     '/cv.pdf / 301' > "$1/_redirects"
+}
+
+# Succeed when <index.html> holds a <script type="speculationrules"> whose JSON has a
+# "prerender" key. A Taliesin older than the instant-site branch builds without it.
+has_prerender_rule() {
+  grep -o '<script type="speculationrules">[^<]*</script>' "$1" 2> /dev/null \
+    | grep -q '"prerender"'
 }
 
 # Print the sha of the remote cf-pages head after fetching it, or nothing when the
@@ -105,6 +115,12 @@ deploy_commit() {
 main() {
   local parent built
   taliesin build site
+  if ! has_prerender_rule site/_site/index.html; then
+    echo "refusing to deploy: site/_site/index.html has no speculationrules script with a" >&2
+    echo '"prerender" key. The taliesin on PATH is older than the instant-site branch.' >&2
+    echo "Merge that branch, let the launcher rebuild, and run publish.sh again." >&2
+    return 1
+  fi
   # Deploy internals (publish.sh, requirements.txt, _infra/) live above site/, so
   # taliesin build cannot see them: the layout is the guarantee, not this list.
   # Kept as belt-and-suspenders in case a stray copy ever lands inside site/.

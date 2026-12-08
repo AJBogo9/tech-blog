@@ -192,8 +192,9 @@ screenshots saved into the post directory.
 
 ## Deploy
 
-Deployment is scripted in `publish.sh` (`taliesin build site`, then force-push
-`site/_site/` to the `cf-pages` branch that Cloudflare Pages serves). See the `deploy`
+Deployment is scripted in `publish.sh` (`taliesin build site`, then one commit of
+`site/_site/` on top of the remote `cf-pages` head, pushed without force; it keeps a week
+of old `_assets/`, writes `_headers`, and refuses a build that lacks the prerender rule). See the `deploy`
 skill in `.claude/skills/deploy/`. Deploying is outward-facing: confirm intent first.
 
 `taliesin build` mirrors every non-dot/underscore file it can see into the output, but
