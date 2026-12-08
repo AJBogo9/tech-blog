@@ -1,0 +1,470 @@
+---
+title: "The Kalman filter: following a car through GPS noise"
+description: "A Kalman filter takes a weighted average of its prediction and each new measurement. The weight, the Kalman gain, settles on a value set by one ratio, of how fast a car can change speed to how noisy its GPS is."
+date: 2026-11-13
+image: "thumbnail.webp"
+image-alt: "Speeds computed from pairs of GPS fixes scatter widely around a car's true speed as it stops at a red light and pulls away, while the Kalman filter's estimate follows the true speed closely"
+categories:
+  - Statistics
+  - Algorithms
+bibliography: references.bib
+draft: true
+---
+
+An engineer at a fleet-tracking company writes the code that turns each van's GPS fixes into the position and speed a dispatcher sees on the map. A fix is a position the van's receiver reports. The fixes arrive once a second, and each one misses the van by a few metres. Drawn as they come, the van jumps back and forth on the map, and so does a speed computed from two fixes. R. E. Kalman published the Kalman filter in 1960, and it has been used in navigation ever since [@welch2004].
+
+# Following a car through GPS noise
+
+The simulated car below drives for 80 s along a straight road at 50 km/h (13.9 m/s). At 20 s it brakes for a red light at 3 m/s per second and stands still from 24.6 s. The car pulls away at 40 s, at 2 m/s per second, and is back at 50 km/h at 46.9 s. The GPS gives one fix per second. Smartphones under open sky miss by 4.9 m on average [@vandiggelen2015]. The simulation draws the error of each fix along the road from a normal distribution with a standard deviation of 4 m, independently from one second to the next. An error of that size in each direction puts a fix 5.0 m from the car on average. A speed computed from two such fixes has a standard deviation of 5.7 m/s, about 20 km/h.
+
+```{python}
+#| label: lst-kalman
+#| lst-cap: "The drive, the GPS fixes and the Kalman filter"
+#| code-fold: true
+#| code-summary: "The drive, the GPS fixes and the filter in Python"
+import numpy as np
+
+T = 1.0  # s between fixes
+CRUISE = 50 / 3.6  # m/s, 50 km/h
+BRAKE, PULL = 3.0, 2.0  # m/s per second
+GPS_NOISE = 4.0  # m, standard deviation along the road
+
+
+def ramp_area(t, t0, d):
+    # area under min(max(t - t0, 0), d): a ramp that starts at t0 and levels off at d
+    u = np.clip(t - t0, 0, d)
+    return u**2 / 2 + d * np.maximum(t - t0 - d, 0)
+
+
+def simulate_drive(seed=14, duration=80):
+    # cruise, brake to a stop at 20 s, wait, pull away at 40 s, cruise
+    t = np.arange(0, duration + T, T)
+    stop, back = CRUISE / BRAKE, CRUISE / PULL  # s spent braking, pulling away
+    speed = CRUISE - BRAKE * np.clip(t - 20, 0, stop) + PULL * np.clip(t - 40, 0, back)
+    pos = CRUISE * t - BRAKE * ramp_area(t, 20, stop) + PULL * ramp_area(t, 40, back)
+    fixes = pos + GPS_NOISE * np.random.default_rng(seed).standard_normal(t.size)
+    return t, pos, speed, fixes
+
+
+def kalman(fixes, speed_change, gps_noise):
+    # constant-speed model: state (position, speed), one fix every T seconds
+    # speed_change: standard deviation of the change in speed per second (m/s per s)
+    # gps_noise: standard deviation of a fix (m)
+    F = np.array([[1, T], [0, 1]])  # position moves on by speed * T
+    g = np.array([T**2 / 2, T])  # what one step of acceleration does to the state
+    Q = speed_change**2 * np.outer(g, g)
+    R = gps_noise**2
+    # start from the first two fixes
+    s = np.array([fixes[1], (fixes[1] - fixes[0]) / T])
+    P = R * np.array([[1, 1 / T], [1 / T, 2 / T**2]])
+    states, gains, covs = [s], [np.full(2, np.nan)], [P]
+    for z in fixes[2:]:
+        s, P = F @ s, F @ P @ F.T + Q  # predict
+        K = P[:, 0] / (P[0, 0] + R)  # gain on position and on speed
+        s = s + K * (z - s[0])  # update
+        P = P - np.outer(K, P[0])
+        states.append(s)
+        gains.append(K)
+        covs.append(P)
+    # row i belongs to the fix at time i + 1
+    return np.array(states), np.array(gains), np.array(covs)
+
+
+t, pos, speed, fixes = simulate_drive()
+```
+
+```{python}
+#| echo: false
+define(kf_drive={"t": t.tolist(), "pos": pos.tolist(), "speed": speed.tolist(), "fixes": fixes.tolist()})
+```
+
+The filter keeps an estimate of the car's position and speed, together called its state. Each second it first predicts that the car has kept its speed and moved on by that speed times one second. Then the new fix arrives, and the filter moves its prediction toward the fix by a fraction called the Kalman gain. A gain of 0 ignores the fix, and a gain of 1 jumps to it. The same step corrects the speed, in proportion to how far the fix landed from the prediction. The filter computes the gain from two settings, and the sliders set them. One is how much the filter assumes the car's speed can change in one second, and the other is how far it assumes a fix lands from the car. Both are standard deviations.
+
+The top plot shows the true speed and the estimate. The bottom plot measures distances along the road from the true car, so the car itself is the line at zero. In it the dots are the fixes and the line is the estimate. The filter starts at 1 s from the first two fixes, so its first speed estimate is as poor as a speed from two fixes. Under the plots, the readout gives the RMS (root mean square) errors over the drive and the gain at the end of the drive. It also gives the error the filter believes it has, the standard deviation it computes for its own position error.
+
+```{js}
+//| viewof: kf_speed
+const wrap = document.createElement("label");
+wrap.className = "tali-input";
+const text = document.createElement("span");
+text.className = "tali-input-label";
+text.textContent = "Speed change per second";
+const input = document.createElement("input");
+input.type = "range"; input.min = "-1.7"; input.max = "1.5"; input.step = "0.1"; input.value = "0.3";
+input.id = "kf-speed"; input.className = "tali-input-control";
+const out = document.createElement("output");
+out.className = "tali-input-out";
+const show = () => { out.textContent = `${(10 ** input.valueAsNumber).toPrecision(2)}\u00a0m/s per second`; };
+input.addEventListener("input", show);
+show();
+wrap.append(text, input, out);
+return wrap;
+```
+
+```{js}
+//| viewof: kf_gps
+const wrap = document.createElement("label");
+wrap.className = "tali-input";
+const text = document.createElement("span");
+text.className = "tali-input-label";
+text.textContent = "GPS noise";
+const input = document.createElement("input");
+input.type = "range"; input.min = "-0.3"; input.max = "1.3"; input.step = "0.1"; input.value = "0.6";
+input.id = "kf-gps"; input.className = "tali-input-control";
+const out = document.createElement("output");
+out.className = "tali-input-out";
+const show = () => { out.textContent = `${(10 ** input.valueAsNumber).toPrecision(2)}\u00a0m`; };
+input.addEventListener("input", show);
+show();
+wrap.append(text, input, out);
+return wrap;
+```
+
+```{js}
+// a button that puts both sliders back at 2.0 m/s per second and 4.0 m
+const b = document.createElement("button");
+b.type = "button";
+b.textContent = "Reset to 2.0\u00a0m/s per second and 4.0\u00a0m";
+b.style.cssText = "font:inherit;font-size:.9em;padding:.3rem .8rem;border:1px solid var(--tali-border-strong, currentColor);border-radius:var(--tali-radius, 4px);background:transparent;color:inherit;cursor:pointer";
+b.addEventListener("click", () => {
+  for (const [id, v] of [["kf-speed", "0.3"], ["kf-gps", "0.6"]]) {
+    const el = document.getElementById(id);
+    if (el) { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); }
+  }
+});
+return b;
+```
+
+```{js}
+//| label: fig-drive
+//| input: kf_speed, kf_gps
+//| fig-cap: "The simulated drive, one GPS fix per second. Move the sliders."
+const d = tali.defines.kf_drive;
+const sx = tali.value("kf_speed"), gx = tali.value("kf_gps");
+if (!d || !Number.isFinite(sx) || !Number.isFinite(gx)) return;
+// the slider values: 10^x to two significant figures, as displayed
+const speedChange = Number((10 ** sx).toPrecision(2)), gpsNoise = Number((10 ** gx).toPrecision(2));
+const T = 1;
+
+// the constant-speed Kalman filter of the Python cell, written out for 2 x 2 matrices
+function kalman(z, sa, sr) {
+  const R = sr * sr, q = sa * sa;
+  const q11 = (q * T ** 4) / 4, q12 = (q * T ** 3) / 2, q22 = q * T * T;
+  let x = z[1], v = (z[1] - z[0]) / T;
+  let p11 = R, p12 = R / T, p22 = (2 * R) / (T * T);
+  const out = [{ i: 1, x, v, k1: NaN, k2: NaN, p11 }];
+  for (let i = 2; i < z.length; i++) {
+    // predict
+    x += T * v;
+    const a11 = p11 + 2 * T * p12 + T * T * p22 + q11, a12 = p12 + T * p22 + q12, a22 = p22 + q22;
+    // update: the gain compares the prediction's variance with the fix's
+    const s = a11 + R, k1 = a11 / s, k2 = a12 / s, r = z[i] - x;
+    x += k1 * r;
+    v += k2 * r;
+    p11 = a11 - k1 * a11; p12 = a12 - k1 * a12; p22 = a22 - k2 * a12;
+    out.push({ i, x, v, k1, k2, p11 });
+  }
+  return out;
+}
+
+const est = kalman(d.fixes, speedChange, gpsNoise);
+const rows = est.map((e) => ({ t: d.t[e.i], ahead: e.x - d.pos[e.i], speed: e.v, trueSpeed: d.speed[e.i] }));
+const fixRows = d.t.map((t, i) => ({ t, ahead: d.fixes[i] - d.pos[i] }));
+const rms = (a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length);
+const posRms = rms(rows.map((r) => r.ahead));
+const gpsRms = rms(fixRows.slice(1).map((r) => r.ahead));
+const speedRms = rms(rows.map((r) => r.speed - r.trueSpeed));
+const last = est[est.length - 1];
+
+const W = Math.min(640, (document.documentElement.clientWidth || 640) - 32);
+const blue = "#4e79a7", orange = "#f28e2b";
+const root = document.createElement("div");
+root.style.cssText = `display:flex;flex-direction:column;gap:6px;max-width:${W}px`;
+
+const legend = document.createElement("div");
+legend.style.cssText = "display:flex;flex-wrap:wrap;gap:4px 16px;font-size:0.85em";
+legend.innerHTML =
+  `<span><span style="display:inline-block;width:18px;height:4px;background:currentColor;opacity:.35;vertical-align:middle"></span> true</span>` +
+  `<span><span style="display:inline-block;width:18px;height:2px;background:${blue};vertical-align:middle"></span> filter's estimate</span>` +
+  `<span><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${orange};vertical-align:middle"></span> GPS fix</span>`;
+
+const xAxis = { label: "time (s)", domain: [0, 80] };
+const speeds = rows.map((r) => r.speed);
+const speedPlot = Plot.plot({
+  width: W, height: 190, marginLeft: 44, marginTop: 22, marginBottom: 32,
+  x: xAxis,
+  y: { label: "speed (m/s)", grid: true, nice: true, domain: [Math.min(-2, d3.min(speeds)), Math.max(16, d3.max(speeds))] },
+  marks: [
+    Plot.line(d.t.map((t, i) => ({ t, v: d.speed[i] })), { x: "t", y: "v", stroke: "currentColor", strokeOpacity: 0.35, strokeWidth: 4 }),
+    Plot.line(rows, { x: "t", y: "speed", stroke: blue, strokeWidth: 2 }),
+  ],
+});
+
+const aheads = rows.map((r) => r.ahead);
+const lim = Math.max(12, d3.max(aheads, Math.abs));
+const posPlot = Plot.plot({
+  width: W, height: 210, marginLeft: 44, marginTop: 22, marginBottom: 32,
+  x: xAxis,
+  y: { label: "ahead of the car (m)", grid: true, nice: true, domain: [-lim, lim] },
+  marks: [
+    Plot.ruleY([0], { stroke: "currentColor", strokeOpacity: 0.35, strokeWidth: 4 }),
+    Plot.dot(fixRows, { x: "t", y: "ahead", r: 2.5, fill: orange }),
+    Plot.line(rows, { x: "t", y: "ahead", stroke: blue, strokeWidth: 2 }),
+  ],
+});
+
+const readout = document.createElement("div");
+readout.id = "kf-readout";
+readout.style.cssText = "font-size:0.9em;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:2px;text-align:left";
+const lines = [
+  `Position error, RMS over the drive: estimate ${posRms.toFixed(1)}\u00a0m, GPS fixes ${gpsRms.toFixed(1)}\u00a0m.`,
+  `Speed error of the estimate, RMS over the drive: ${speedRms.toFixed(1)}\u00a0m/s.`,
+  `The filter believes its position error is ${Math.sqrt(last.p11).toFixed(1)}\u00a0m (standard deviation).`,
+  `Kalman gain at the end of the drive: ${last.k1.toFixed(2)} on position, ${last.k2.toFixed(2)}\u00a0m/s per metre on speed.`,
+];
+for (const l of lines) { const p = document.createElement("div"); p.textContent = l; readout.append(p); }
+
+root.append(legend, speedPlot, posPlot, readout);
+root.__demo = { kalman, posRms, gpsRms, speedRms, last, speedChange, gpsNoise };
+return root;
+```
+
+Things to try:
+
+1. The sliders start at 4.0 m, the GPS noise of the simulation, and at 2.0 m/s per second. The estimate stays closer to the car than the fixes do, and the error the filter believes it has is close to the error it makes.
+2. Lower the speed change to 0.10 m/s per second. The speed estimate stays above 0.9 m/s while the car waits at the light. The position estimate runs up to 35 m ahead of the car and, after the car pulls away, up to 33 m behind it.
+3. Raise the speed change to 20 m/s per second. The estimate jumps to almost every fix, and while the car stands still the estimated speed swings down to −10.7 m/s.
+4. Set the speed change to 1.0 m/s per second and the GPS noise to 2.0 m. Both plots and the gain are the same as at 2.0 m/s per second and 4.0 m. The error the filter believes it has is halved.
+5. Put the speed change back at 2.0 m/s per second and raise the GPS noise to 20 m. The plots match those at 0.40 m/s per second and 4.0 m.
+
+The speed change sets the gain. At 0.10 m/s per second the gain is small. The filter averages over many fixes, and its estimate is smooth and late whenever the car changes speed. The gain is near 1 at 20 m/s per second, and the estimate then keeps up with the car and is as noisy as the fixes. Only the gains move the lines, and they depend on the two settings through their ratio, as steps 4 and 5 show.
+
+Of all the slider's steps, 2.0 m/s per second gives this drive the smallest RMS error, in position and in speed. Over 200 draws of the GPS noise, the best step has a median of 2.0 m/s per second. In 80 % of draws it lies between 1.6 and 2.5 m/s per second. The car itself brakes at 3 m/s per second and pulls away at 2 m/s per second. Over the whole drive its speed changes by 0.92 m/s per second in RMS, and all of that change happens in the 11.6 s of braking and pulling away. The filter treats every second alike, so the best setting matches the speed changes of those seconds.
+
+Both settings describe the hardware. The GPS noise can be measured before the filter runs, for example from the fixes of a receiver standing still. The speed change is harder to measure and is usually tuned off-line [@welch2004].
+
+# Why one ratio sets the gain
+
+::: {.callout-note collapse="true"}
+## Notation used in this section
+
+| Symbol | Meaning |
+|---|---|
+| $T$ | time between fixes, 1 s |
+| $z_k$ | the GPS fix at second $k$ (m) |
+| $\hat x_k$, $\hat v_k$ | estimated position (m) and speed (m/s) after fix $k$ |
+| $\hat x^-_k$, $\hat v^-_k$ | the prediction of position and speed before fix $k$ |
+| $p^-_k$ | variance of the predicted position's error (m²) |
+| $K_k$ | Kalman gain on position, the weight on the fix |
+| $G_k$ | Kalman gain on speed (m/s per metre) |
+| $\sigma_a$ | speed change per second, the first slider (m/s per second) |
+| $\sigma_r$ | GPS noise, the second slider (m) |
+| $\alpha$, $\beta$ | settled gains: $K_k \to \alpha$ and $G_k \to \beta / T$ |
+| $\lambda$ | tracking index $\sigma_a T^2 / \sigma_r$ |
+| $q$, $r$, $\rho$, $p$ | random-walk model: step variance, fix variance, $\rho = q/r$, variance after an update |
+| $s_k$, $F$, $g$, $H$, $Q$, $R$, $P$, $\mathbf k_k$ | the filter in matrix form, defined in its box |
+:::
+
+## Predict, then average
+
+Take the fix at 10 s with the default settings. The prediction made from the estimate at 9 s has a standard deviation of 5.2 m, and the fix one of 4 m. The filter weighs each by the inverse of its variance, so the weight on the fix is $5.2^2 / (5.2^2 + 4^2) = 0.63$. After the update the standard deviation is 3.2 m, smaller than either.
+
+The prediction follows a motion model, here a constant speed, and moves the car on at its estimated speed:
+
+$$
+\hat x^-_k = \hat x_{k-1} + T \hat v_{k-1}, \qquad \hat v^-_k = \hat v_{k-1}.
+$$
+
+The new position estimate is a weighted average of the prediction and the fix,
+
+$$
+\begin{gathered}
+\hat x_k = (1 - K_k)\, \hat x^-_k + K_k z_k, \\
+K_k = \frac{p^-_k}{p^-_k + \sigma_r^2},
+\end{gathered}
+$$
+
+with more weight on the fix the less sure the prediction is. The variance $p^-_k$ grows in each prediction by an amount set by $\sigma_a$, and the update shrinks it by the factor $1 - K_k$.
+
+The fix also corrects the speed:
+
+$$
+\hat v_k = \hat v^-_k + G_k \,(z_k - \hat x^-_k).
+$$
+
+The gap between the fix and the prediction, $z_k - \hat x^-_k$, is called the innovation. At 10 s, every metre of innovation adds $G_k = 0.30$ m/s to the speed estimate. The box below has the whole filter, including how it computes $G_k$.
+
+::: {.callout-note collapse="true"}
+## The filter in matrix form
+
+The state is $s_k = (x_k, v_k)^\top$. The model and the measurement are
+
+$$
+s_k = F s_{k-1} + g\, a_k, \qquad z_k = H s_k + e_k,
+$$
+
+$$
+\begin{gathered}
+F = \begin{pmatrix} 1 & T \\ 0 & 1 \end{pmatrix}, \quad g = \begin{pmatrix} T^2/2 \\ T \end{pmatrix}, \\
+H = \begin{pmatrix} 1 & 0 \end{pmatrix},
+\end{gathered}
+$$
+
+with independent accelerations $a_k \sim \mathcal N(0, \sigma_a^2)$ and GPS errors $e_k \sim \mathcal N(0, \sigma_r^2)$, so $Q = \sigma_a^2\, g g^\top$ and $R = \sigma_r^2$. Each fix runs the predict and update steps [@welch2004]:
+
+$$
+\hat s^-_k = F \hat s_{k-1}, \qquad P^-_k = F P_{k-1} F^\top + Q,
+$$
+
+$$
+\mathbf k_k = P^-_k H^\top \left(H P^-_k H^\top + R\right)^{-1},
+$$
+
+$$
+\begin{gathered}
+\hat s_k = \hat s^-_k + \mathbf k_k \left(z_k - H \hat s^-_k\right), \\
+P_k = (I - \mathbf k_k H)\, P^-_k .
+\end{gathered}
+$$
+
+Here $P$ is the covariance of the estimate's error, the gain vector is $\mathbf k_k = (K_k, G_k)^\top$, and $p^-_k$ is the top-left entry of $P^-_k$. The demo starts at the second fix, with the position at that fix, the speed from the first two fixes, and $P_1 = \sigma_r^2 \begin{pmatrix} 1 & 1/T \\ 1/T & 2/T^2 \end{pmatrix}$.
+:::
+
+## The gain settles
+
+```{python}
+#| label: fig-gain-settles
+#| fig-cap: "The Kalman gain on position at each fix, for three settings of the speed change with the GPS noise at 4 m. The dashed lines are the settled values."
+#| code-fold: true
+import matplotlib.pyplot as plt
+
+plt.rcParams.update({"axes.grid": True, "grid.linewidth": 0.5, "font.size": 10})
+
+
+def steady_gains(lam):
+    # Kalata's closed form for the settled gains, lam = sigma_a T^2 / sigma_r
+    root = np.sqrt(lam**2 + 8 * lam)
+    alpha = ((lam + 4) * root - lam**2 - 8 * lam) / 8
+    beta = (lam**2 + 4 * lam - lam * root) / 4
+    return alpha, beta
+
+
+colours = ["#4e79a7", "#f28e2b", "#59a14f"]
+settings = [0.1, 2.0, 20.0]  # speed change, m/s per second
+labels = ["0.10", "2.0", "20"]  # as the demo's slider shows them
+fig, ax = plt.subplots(figsize=(5.4, 3.0))
+for sc, lab, c in zip(settings, labels, colours):
+    gains = kalman(fixes, sc, GPS_NOISE)[1][1:, 0]
+    ax.plot(t[2:], gains, "o-", color=c, ms=3, lw=1.5, label=f"{lab} m/s per second")
+    ax.axhline(steady_gains(sc * T**2 / GPS_NOISE)[0], color=c, ls="--", lw=1)
+ax.set_xlim(0, 40)
+ax.set_ylim(0, 1)
+ax.set_xlabel("time (s)")
+ax.set_ylabel("gain on position")
+ax.legend(frameon=False, loc="center right", bbox_to_anchor=(1, 0.42))
+fig.tight_layout()
+plt.show()
+```
+
+With the default settings the gain on position is 0.84 at the first update, at 2 s, and stays within 1 % of 0.63 from 6 s on (@fig-gain-settles). The recursion for the gain never uses the fixes. The variances and the gains follow from $\sigma_a$, $\sigma_r$ and the start alone, so they could be computed before the drive.
+
+With constant noise levels, the error variances and the gain of a Kalman filter settle quickly and then stay constant [@welch2004]. From then on the filter is a recursion with fixed weights,
+
+$$
+\begin{gathered}
+\hat x_k = \hat x^-_k + \alpha\,(z_k - \hat x^-_k), \\
+\hat v_k = \hat v^-_k + \frac{\beta}{T}\,(z_k - \hat x^-_k),
+\end{gathered}
+$$
+
+known in target tracking as the alpha-beta tracker [@kalata1984]. On the demo's fixes, a tracker with $\alpha = 0.628$ and $\beta = 0.305$ gives the same estimates as the Kalman filter from 20 s on, to within a millimetre.
+
+## The tracking index
+
+At 1.0 m/s per second and 2.0 m, the demo drew the same estimate as at 2.0 m/s per second and 4.0 m. Doubling both settings multiplies every variance in the filter by four. The gain, a ratio of variances, does not change, and the error the filter believes it has doubles.
+
+The simplest Kalman filter tracks the position alone, as a random walk that moves by a random step of variance $q$ each second, seen through fixes of variance $r$. Its gain settles at
+
+$$
+K = \frac{-\rho + \sqrt{\rho^2 + 4\rho}}{2}, \qquad \rho = \frac{q}{r}.
+$$
+
+With steps of 2 m and the demo's 4 m of GPS noise, $\rho = 0.25$ and $K = 0.39$. Once settled, the update $\hat x_k = (1 - K)\, \hat x_{k-1} + K z_k$ is exponential smoothing with smoothing factor $K$. Muth showed in 1960 that exponential smoothing gives the best forecast of a random walk seen through independent noise [@muth1960].
+
+::: {.callout-note collapse="true"}
+## Deriving the settled gain of the random walk
+
+In the random walk the prediction is the last estimate, so its variance is $p^- = p + q$, where $p$ is the variance after an update. The update gives $K = p^- / (p^- + r)$ and $p = (1 - K)\, p^- = K r$. Substituting $p^- = K r + q$ into the gain,
+
+$$
+\begin{gathered}
+K\,(K r + q + r) = K r + q \\
+\Longrightarrow\quad K^2 + \rho K - \rho = 0,
+\end{gathered}
+$$
+
+and the positive root is the gain above.
+:::
+
+The demo's filter settles on two gains, and both depend on one number, the tracking index [@kalata1984]:
+
+$$
+\lambda = \frac{\sigma_a T^2}{\sigma_r}.
+$$
+
+The numerator is how far a change of speed can carry the car away from the prediction in one step, and the denominator is the GPS noise. Kalata gives the settled gains in closed form:
+
+$$
+\alpha = \frac{(\lambda + 4)\sqrt{\lambda^2 + 8\lambda} - \lambda^2 - 8\lambda}{8},
+$$
+
+$$
+\beta = \frac{\lambda^2 + 4\lambda - \lambda\sqrt{\lambda^2 + 8\lambda}}{4}.
+$$
+
+```{python}
+#| label: fig-steady-gains
+#| fig-cap: "The settled gains of the demo's filter against the tracking index. The dots are the three settings of @fig-gain-settles, labelled by their speed change in m/s per second, with the GPS noise at 4 m."
+#| code-fold: true
+lam = np.logspace(-3, 2, 300)
+a_ss, b_ss = steady_gains(lam)
+fig, ax = plt.subplots(figsize=(5.4, 3.0))
+ax.semilogx(lam, a_ss, color="#4e79a7", lw=2, label=r"$\alpha$, position")
+ax.semilogx(lam, b_ss, color="#e15759", lw=2, label=r"$\beta$, speed")
+offsets = [(-6, 8), (-6, 8), (8, -14)]  # label placement, points
+for sc, lab, c, off in zip(settings, labels, colours, offsets):
+    li = sc * T**2 / GPS_NOISE
+    ax.plot([li, li], steady_gains(li), "o", color=c, ms=7)
+    ax.annotate(lab, (li, steady_gains(li)[0]), textcoords="offset points", xytext=off, ha="right" if off[0] < 0 else "left", color=c)
+ax.set_xlabel(r"tracking index $\lambda$")
+ax.set_ylabel("settled gain")
+ax.legend(frameon=False, loc="upper left")
+fig.tight_layout()
+plt.show()
+```
+
+The default settings give $\lambda = 0.5$ and the $\alpha$ and $\beta$ of the tracker above (@fig-steady-gains).
+
+## Failure modes
+
+**The motion model is wrong.** Real driving alternates long cruises with short manoeuvres, so any one setting of the constant-speed model is either noisy in the cruise or late in the stop. Trackers for vehicles that switch between the two run several motion models side by side and weight them by how well each one predicts the fixes [@blom1988].
+
+**The noise levels are wrong.** Two settings that are both too low by the same factor leave the estimate unchanged and shrink the error the filter believes it has. At 1.0 m/s per second and 2.0 m, the filter believes its error is 1.6 m, about half of its RMS error of 3.1 m. Code that uses that number to reject bad fixes, as below, then rejects good ones.
+
+**Fixes that are not Gaussian.** Between tall buildings, signals reflected off walls can put a fix far from the car, and the urban error grows with the height of the buildings [@vandiggelen2015]. At the default settings a single fix 30 m off moves the position estimate by $30\alpha = 19$ m and the speed estimate by $30\beta / T = 9.1$ m/s. The filter expects innovations with a standard deviation of 6.6 m, so this one lies 4.6 standard deviations out. A filter can skip any fix whose innovation is more than about 3 standard deviations, at the risk of also skipping good fixes when the car brakes harder than the model expects.
+
+**Nonlinear measurements.** When a measurement is a nonlinear function of the state, as a radar's range and bearing are, the equations above no longer apply. The extended Kalman filter linearises the function at each estimate [@welch2004], and the unscented Kalman filter passes a few chosen points through it instead [@julier2004].
+
+# Summary
+
+- A Kalman filter predicts the state with a motion model, then takes a weighted average of the prediction and the measurement, here a GPS fix. The weight, the Kalman gain, compares the prediction's variance with the measurement's.
+- The gain does not depend on the measurements. With fixed noise levels it settles to a constant, and the filter becomes a recursion with fixed weights: exponential smoothing for a single random walk, the alpha-beta tracker for position and speed.
+- The settled gain depends on one ratio, how far the car can drift in one step against how noisy the GPS is. Too small a ratio makes the estimate smooth and late, too large makes it follow the noise. The right ratio comes from the car and the receiver.
+
+Read next:
+
+- R. E. Kalman's original paper, which derives the recursion for the error covariance that gives the gain, the recursion behind @fig-gain-settles [@kalman1960].
+- Welch and Bishop's introduction, with the predict and correct equations of the box above, the extended Kalman filter and a worked example [@welch2004].
+- Faragher's lecture note, which derives the weighted average from the product of two Gaussians, for a train moving along a track [@faragher2012].
+- Kalata's paper on the tracking index and the settled gains of alpha-beta trackers [@kalata1984].
+- Babb's illustrated explanation, which draws the position and speed as a two-dimensional Gaussian at each step [@babb2015].
