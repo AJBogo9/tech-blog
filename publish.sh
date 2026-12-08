@@ -2,26 +2,43 @@
 set -e
 
 # Copy into <site-dir>/_assets/ every _assets file the new build lacks, taken from the
-# commits on <ref> that were live at any time in the last <days> days: the commits
-# inside the window plus the newest one before it (it stayed live until the next
-# deploy). A reader shown a cached page can still ask for its old hashed assets.
+# deploy commits on <ref> that were live at any time in the last <days> days: the
+# commits dated inside the window plus the newest one before it (it stayed live until
+# the next deploy). A reader shown a cached page can still ask for its old hashed
+# assets. From each commit it keeps only the files that commit's build wrote, which
+# deploy_commit lists in the message under "built:"; a commit without that list (a
+# deploy made before it existed) contributes its whole _assets tree. Without this a
+# file kept once would be carried into every later tree and never expire.
 # Run inside the blog repo. Nothing is checked out; files are read with git show.
 keep_recent_assets() {
   local site=$1 ref=$2 days=$3
-  local cutoff commit ct name seen_old=0
+  local cutoff log commit ct best="" best_ct=-1 selected="" msg names name
   cutoff=$(( $(date +%s) - days * 86400 ))
+  log=$(git log --date-order --format='%H %ct' "$ref") || return 1
   while read -r commit ct; do
-    if (( ct < cutoff )); then
-      (( seen_old )) && break
-      seen_old=1
+    if (( ct >= cutoff )); then
+      selected+="$commit"$'\n'
+    elif (( ct > best_ct )); then
+      best=$commit best_ct=$ct
     fi
-    while IFS= read -r -d '' name; do
+  done <<< "$log"
+  [[ -n $best ]] && selected+="$best"$'\n'
+  while read -r commit; do
+    [[ -n $commit ]] || continue
+    msg=$(git show -s --format=%B "$commit") || return 1
+    if grep -qx 'built:' <<< "$msg"; then
+      names=$(awk 'f; /^built:$/{f=1}' <<< "$msg")
+    else
+      names=$(git ls-tree -r --name-only "$commit" -- _assets/) || return 1
+    fi
+    while read -r name; do
+      [[ $name == _assets/* ]] || continue
       [[ -e "$site/$name" ]] && continue
-      mkdir -p "$site/_assets"
-      git show "$commit:$name" > "$site/$name"
+      mkdir -p "$(dirname "$site/$name")"
+      git show "$commit:$name" > "$site/$name" || return 1
       echo "kept $name"
-    done < <(git ls-tree -r -z --name-only "$commit" -- _assets/)
-  done < <(git log --format='%H %ct' "$ref")
+    done <<< "$names"
+  done <<< "$selected"
 }
 
 # _headers and _redirects. Pages joins duplicate header values, so the asset rules
@@ -50,29 +67,43 @@ write_redirects() {
     '/cv.pdf / 301' > "$1/_redirects"
 }
 
-# Commit <site-dir> on top of the remote cf-pages head and push it, no force. The
-# commit is built in the blog repo's own object store with a temporary index, so
-# nothing is checked out and the repo's index is untouched. Run inside the blog repo.
+# Print the sha of the remote cf-pages head after fetching it, or nothing when the
+# remote has no such branch. Any other failure (network, auth) fails the call.
+remote_head() {
+  local remote=$1 rc=0
+  git ls-remote --exit-code --heads "$remote" refs/heads/cf-pages > /dev/null || rc=$?
+  if (( rc == 2 )); then
+    return 0
+  elif (( rc != 0 )); then
+    echo "cannot read $remote: git ls-remote exited $rc" >&2
+    return 1
+  fi
+  git fetch -q "$remote" refs/heads/cf-pages || return 1
+  git rev-parse FETCH_HEAD
+}
+
+# Commit <site-dir> on top of <parent> (empty for a first deploy) and push it to the
+# remote's cf-pages, no force. <built> is the newline-separated list of _assets files
+# the build wrote, recorded in the message for keep_recent_assets. The commit is built
+# in the blog repo's own object store with a temporary index, so nothing is checked
+# out and the repo's index is untouched. Run inside the blog repo.
 deploy_commit() {
-  local site=$1 remote=$2 parent="" idx tree commit
-  if git ls-remote --exit-code --heads "$remote" cf-pages > /dev/null; then
-    git fetch "$remote" cf-pages
-    parent=$(git rev-parse FETCH_HEAD)
-  fi
-  idx=$(mktemp -u)
+  local site=$1 remote=$2 built=$3 parent=${4:-} idxdir tree commit
+  local args=()
+  idxdir=$(mktemp -d) || return 1
+  # shellcheck disable=SC2064
+  trap "rm -rf '$idxdir'" RETURN
   # -f: the repo's ignore rules must not decide what gets deployed
-  GIT_INDEX_FILE=$idx git --work-tree="$site" add -A -f
-  tree=$(GIT_INDEX_FILE=$idx git write-tree)
-  rm -f "$idx"
-  if [[ -n $parent ]]; then
-    commit=$(git commit-tree "$tree" -p "$parent" -m "deploy $(date)")
-  else
-    commit=$(git commit-tree "$tree" -m "deploy $(date)")
-  fi
+  GIT_INDEX_FILE=$idxdir/index git --work-tree="$site" add -A -f || return 1
+  tree=$(GIT_INDEX_FILE=$idxdir/index git write-tree) || return 1
+  [[ -n $parent ]] && args=(-p "$parent")
+  commit=$(git commit-tree "$tree" "${args[@]}" \
+    -m "deploy $(date)" -m "built:"$'\n'"$built") || return 1
   git push "$remote" "$commit:refs/heads/cf-pages"
 }
 
 main() {
+  local parent built
   taliesin build site
   # Deploy internals (publish.sh, requirements.txt, _infra/) live above site/, so
   # taliesin build cannot see them: the layout is the guarantee, not this list.
@@ -80,10 +111,13 @@ main() {
   (cd site/_site && rm -rf infra _infra _beacon _edge publish.sh requirements.txt .venv)
   write_headers site/_site
   write_redirects site/_site
-  git fetch origin cf-pages || true
-  git rev-parse -q --verify origin/cf-pages > /dev/null \
-    && keep_recent_assets site/_site origin/cf-pages 7
-  deploy_commit "$PWD/site/_site" origin
+  # what the build wrote, taken before retention adds old files
+  built=$(cd site/_site && find _assets -type f 2> /dev/null | LC_ALL=C sort)
+  parent=$(remote_head origin)
+  if [[ -n $parent ]]; then
+    keep_recent_assets site/_site "$parent" 7
+  fi
+  deploy_commit "$PWD/site/_site" origin "$built" "$parent"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
