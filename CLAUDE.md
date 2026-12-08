@@ -101,8 +101,7 @@ collapsible notation table sits at the head of the theory section, never at the
 top of the post. Section 2 is named after the concrete problem ("The pain
 trial"), never "Example", "Demo" or "Code demo". A concept whose behaviour
 cannot be shown before it is named makes a harder post, and its demo gets
-simplified until it carries a cold reader. The model is `spectral-embeddings`, on
-branch `post/spectral-embeddings` until it merges. The older `Theory` then `Code demo`
+simplified until it carries a cold reader. The older `Theory` then `Code demo`
 posts (`KL-divergence`, `em-algorithm`, `evidence-lower-bound`) predate this rule
 and were deliberately not retrofitted, so do not "fix" them. `Kruskal-Wallis-test`
 predates it too, and it breaks two of the checks. Its notation table sits at the
