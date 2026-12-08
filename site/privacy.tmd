@@ -25,10 +25,18 @@ browser's settings.
 ## Counting before 8 December 2026
 
 Until 8 December 2026 the site counted page requests at the edge. A record held
-the page you opened, the page you came from, your browser's user-agent string
-and the country and network number that Cloudflare reported. Your IP address
-was not written down. These records stay on my own server and are deleted 25
-months after they were collected. To object to them, write to the address below.
+the page you opened with any campaign parameters in its link, the page you came
+from, your browser's user-agent string with the browser version, operating
+system and phone flag some browsers send, the headers that say what kind of
+request it was, and the country, network number and Cloudflare data centre that
+Cloudflare reported. To count unique readers, the server also kept a hash of
+your IP address, your user agent and a secret that changed every day. Each
+secret was deleted after three days, so the hashes cannot be traced back to
+anyone. Your IP address was never written down.
+
+These records rest on my legitimate interest in knowing how the site was used
+(GDPR Art. 6(1)(f)). They stay on my own server and are deleted 25 months after
+they were collected. To object to them, write to the address below.
 
 ## Embedded pages
 
