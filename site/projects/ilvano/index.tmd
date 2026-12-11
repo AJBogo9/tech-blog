@@ -1,0 +1,66 @@
+---
+title: "Ilvano"
+date: "2026-12-11"
+description: "An original mid-engine supercar made only from code. Claude Code agents designed it, built it in Blender and rendered it in a photo studio, and no part was modelled by hand."
+image-alt: "Ilvano, a dark grey mid-engine coupé, from the front three-quarter in a white photo studio, with a flight case and a cable on the concrete floor beside it."
+categories:
+  - Blender
+  - Python
+  - Computer graphics
+---
+
+<video src="turntable.mp4" autoplay loop muted playsinline controls aria-label="Ilvano turning once on the floor of a white photo studio" style="display:block; width:100%; height:auto; margin:0 0 1.25rem; border-radius:8px;"></video>
+
+Ilvano is a supercar that is completely written in code. I've been wanting to test how far I could push 3d modelling with LLMs and I landed on modelling a real sports car. The car is completely defined in code and an LLM has iterated over the design by taking screenshots of the car and then comparing it to real cars. 
+
+![The side view the design code draws from the field, with the overhangs, wheelbase, length and height in millimetres.](side-drawing.webp){#fig-side-drawing}
+
+
+## From a field to panels
+
+The build runs in Blender and turns the field into the kind of surface data a car maker works with. It cuts sections through the field and fits smooth B-spline surfaces to them. It then splits the skin into panels with thin gaps between them, as between a real car's doors and body.
+
+Black and white stripes reflected in the paint, called zebra in a design studio, run smooth where the surface bends evenly and wobble where it does not. A set of 35 fairness checks, run on every full build, measures the wobble in numbers.
+
+![Zebra stripes on the final body's rear. The stripes wobble over the rear fender and the deck. Nine of the 35 fairness checks still fail on faults like these.](zebra.webp){#fig-zebra}
+
+One command runs every step from the design to the exported model and caches each step. A rebuild of the final car from scratch reproduced all 116 of its intermediate files byte for byte. The finished model is a Blender file with GLB and FBX exports for other 3D tools. Its parts are named, and each wheel turns on its own axle.
+
+| Item | Detail |
+|---|---|
+| Work | 27 November to 11 December 2026, 492 commits |
+| Code | About 45,000 lines of Python and 8,000 of Rust |
+| Model | 661 objects, 6.3 million triangles |
+| Stills | 2496 x 1404 pixels, 384 render samples per pixel, about 10 minutes a frame |
+
+## The photo test
+
+```{=html}
+<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:0.6rem; margin:0.8rem 0 1.2rem;">
+  <a href="front34.webp"><img src="front34.webp" alt="Ilvano from the front three-quarter in the studio, its headlamps lit." loading="lazy" style="width:100%; height:auto; border-radius:6px;"></a>
+  <a href="side.webp"><img src="side.webp" alt="Ilvano in side view, showing the long cabin and the short tail." loading="lazy" style="width:100%; height:auto; border-radius:6px;"></a>
+  <a href="rear34.webp"><img src="rear34.webp" alt="Ilvano from the rear three-quarter, with a red light bar across the tail and the plate HTV-527." loading="lazy" style="width:100%; height:auto; border-radius:6px;"></a>
+  <a href="wheel.webp"><img src="wheel.webp" alt="A close-up of the front wheel, the drilled brake disc behind its five spokes and the tyre's sidewall lettering." loading="lazy" style="width:100%; height:auto; border-radius:6px;"></a>
+</div>
+```
+
+Claude Opus judged whether the stills pass for photographs. It saw one of our stills beside a real photo of a car indoors, either in a white photo studio or on a museum stand under spotlights. Which image sat on the left was random, and the judge named the photograph.
+
+| View | Real photo picked | Passes |
+|---|---|---|
+| Front three-quarter | 10 of 36 | yes |
+| Front | 9 of 24 | yes |
+| Low front | 0 of 24 | yes |
+| Side | 21 of 24 | no |
+| Rear three-quarter | 36 of 36 | no |
+| Wheel close-up | 24 of 24 | no |
+
+The light moved the score most. First came a main lamp as strong as a real studio's key light, and later large diffused lights above the frame for the paint to mirror. Small flaws helped too, such as a faint ripple in the paint film and the car's own tyre tracks on the floor. More render samples did not help. The judge took the grain of a quick render for dust on the paint and called the clean paint of a slow one waxy.
+
+## Left open
+
+- The side, rear and wheel views, judged against real photos taken from the same angles
+- A test with people
+- The nine fairness checks the surface still fails
+- The parts the judge named: staggered holes in the brake discs, bolts on the calipers, each tyre's lettering at its own angle
+- The clean base car and its body kits, starting with a track pack
